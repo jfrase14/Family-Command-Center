@@ -1,5 +1,646 @@
 
 /* =========================================================================
+ * FAMILY COMMAND CENTER
+ * Sections 1–4: foundation, sample data, storage, helpers and dialogs
+ * ========================================================================= */
+
+/* 1. Application state */
+const STORAGE_KEY = 'family-command-center-v1';
+
+let STATE = null;
+let VIEW = 'today';
+let EVENT_OPEN = null;
+let EVENT_SUBTAB = 'overview';
+
+let undoCallback = null;
+let undoTimeout = null;
+
+/* Small DOM helpers */
+function $(selector, root = document) {
+  return root.querySelector(selector);
+}
+
+function $$(selector, root = document) {
+  return Array.from(root.querySelectorAll(selector));
+}
+
+function uid(prefix = 'id') {
+  return prefix + '-' + Date.now().toString(36) + '-' +
+    Math.random().toString(36).slice(2, 8);
+}
+
+/* 2. Sample data
+   All initial names and records are fictional demonstration data. */
+function seedData() {
+  const today = new Date();
+  const dateOffset = (days) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + days);
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0')
+    ].join('-');
+  };
+
+  const householdA = 'household-a';
+  const householdB = 'household-b';
+  const householdC = 'household-c';
+  const groupId = 'extended-family';
+
+  const people = [
+    { id: 'person-a1', name: 'Alex Morgan', household: householdA, kind: 'adult' },
+    { id: 'person-a2', name: 'Jamie Morgan', household: householdA, kind: 'adult' },
+    { id: 'person-a3', name: 'Taylor Morgan', household: householdA, kind: 'child' },
+
+    { id: 'person-b1', name: 'Casey Rivera', household: householdB, kind: 'adult' },
+    { id: 'person-b2', name: 'Riley Rivera', household: householdB, kind: 'adult' },
+
+    { id: 'person-c1', name: 'Sam Parker', household: householdC, kind: 'adult' },
+    { id: 'person-c2', name: 'Jordan Parker', household: householdC, kind: 'adult' }
+  ];
+
+  const households = [
+    { id: householdA, name: 'Morgan Household' },
+    { id: householdB, name: 'Rivera Household' },
+    { id: householdC, name: 'Parker Household' }
+  ];
+
+  const group = {
+    id: groupId,
+    name: 'Extended Family',
+    households: [householdA, householdB, householdC]
+  };
+
+  const familyEvent = 'event-family-dinner';
+
+  return {
+    households,
+    people,
+    group,
+
+    settings: {
+      currency: '$',
+      activeWorkspace: householdA,
+      hiddenModules: []
+    },
+
+    events: [
+      {
+        id: familyEvent,
+        scope: groupId,
+        title: 'Family Dinner',
+        status: 'proposed',
+        date: '',
+        endDate: '',
+        location: 'Community Hall',
+        notes: 'Choose a date and coordinate food with everyone.',
+        driver: '',
+        backup: '',
+        buffer: 0,
+        tz: 'local',
+        editor: groupId
+      },
+      {
+        id: 'event-school',
+        scope: householdA,
+        title: 'School pickup',
+        status: 'confirmed',
+        date: dateOffset(1) + 'T15:30',
+        endDate: dateOffset(1) + 'T16:00',
+        location: 'Main school entrance',
+        notes: 'Regular pickup.',
+        driver: 'person-a1',
+        backup: 'person-a2',
+        buffer: 10,
+        tz: 'local',
+        editor: householdA
+      },
+      {
+        id: 'event-checkup',
+        scope: householdA,
+        title: 'Family appointment',
+        status: 'confirmed',
+        date: dateOffset(4) + 'T10:00',
+        endDate: dateOffset(4) + 'T11:00',
+        location: 'Local clinic',
+        notes: '',
+        driver: 'person-a2',
+        backup: '',
+        buffer: 15,
+        tz: 'local',
+        editor: householdA
+      }
+    ],
+
+    tasks: [
+      {
+        id: 'task-groceries',
+        scope: householdA,
+        title: 'Pick up groceries',
+        due: dateOffset(1),
+        status: 'todo',
+        priority: 'medium',
+        owner: 'person-a1',
+        event: ''
+      },
+      {
+        id: 'task-dinner',
+        scope: groupId,
+        title: 'Decide what to bring to family dinner',
+        due: dateOffset(5),
+        status: 'todo',
+        priority: 'high',
+        owner: 'person-b1',
+        event: familyEvent
+      }
+    ],
+
+    bills: [
+      {
+        id: 'bill-electric',
+        scope: householdA,
+        title: 'Electric bill',
+        category: 'Utilities',
+        amount: 125,
+        due: dateOffset(8),
+        status: 'due'
+      },
+      {
+        id: 'bill-internet',
+        scope: householdA,
+        title: 'Internet',
+        category: 'Utilities',
+        amount: 65,
+        due: dateOffset(12),
+        status: 'paid'
+      }
+    ],
+
+    budgets: [
+      {
+        id: 'budget-food',
+        scope: householdA,
+        category: 'Groceries',
+        monthly: 650
+      },
+      {
+        id: 'budget-fuel',
+        scope: householdA,
+        category: 'Transportation',
+        monthly: 250
+      }
+    ],
+
+    polls: [
+      {
+        id: 'poll-dinner',
+        event: familyEvent,
+        options: [dateOffset(10), dateOffset(11), dateOffset(12)],
+        responses: [
+          {
+            household: householdA,
+            avail: {
+              [dateOffset(10)]: 'yes',
+              [dateOffset(11)]: 'maybe',
+              [dateOffset(12)]: 'no'
+            }
+          }
+        ]
+      }
+    ],
+
+    rsvps: [],
+    contributions: [],
+
+    expenses: [
+      {
+        id: 'expense-supplies',
+        scope: groupId,
+        title: 'Party supplies',
+        event: familyEvent,
+        payer: householdA,
+        amount: 60,
+        phase: 'planned',
+        beneficiaries: [householdA, householdB, householdC],
+        settled: false
+      }
+    ],
+
+    _fEventStatus: 'all',
+    _calMode: 'agenda',
+    _calMember: 'all',
+    _tStatus: 'open',
+    _tOwner: 'all'
+  };
+}
+
+/* 3. Local storage */
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+
+    if (!raw) {
+      STATE = seedData();
+      save();
+      return;
+    }
+
+    const parsed = JSON.parse(raw);
+
+    if (!parsed || !Array.isArray(parsed.households) ||
+        !parsed.group || !Array.isArray(parsed.events)) {
+      throw new Error('Saved data has an unexpected format.');
+    }
+
+    STATE = parsed;
+
+    // Add missing collections when loading older saved versions.
+    const collections = [
+      'people', 'events', 'tasks', 'bills', 'budgets',
+      'polls', 'rsvps', 'contributions', 'expenses'
+    ];
+
+    collections.forEach(key => {
+      if (!Array.isArray(STATE[key])) STATE[key] = [];
+    });
+
+    if (!STATE.settings) {
+      STATE.settings = {
+        currency: '$',
+        activeWorkspace: STATE.households[0]?.id || '',
+        hiddenModules: []
+      };
+    }
+
+    if (!STATE.settings.currency) STATE.settings.currency = '$';
+
+    if (!STATE.settings.activeWorkspace ||
+        (!STATE.households.some(h => h.id === STATE.settings.activeWorkspace) &&
+         STATE.settings.activeWorkspace !== STATE.group.id)) {
+      STATE.settings.activeWorkspace = STATE.households[0]?.id || STATE.group.id;
+    }
+
+  } catch (error) {
+    console.error('Could not load saved family data:', error);
+    STATE = seedData();
+    save();
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE));
+  } catch (error) {
+    console.error('Could not save family data:', error);
+    flashBanner('Your browser could not save the latest changes.', 'danger');
+  }
+}
+
+/* 4. General helpers */
+
+/* HTML escaping prevents user-entered text from becoming markup. */
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+function activeWorkspace() {
+  return STATE.settings.activeWorkspace;
+}
+
+function isGroupWorkspace() {
+  return activeWorkspace() === STATE.group.id;
+}
+
+function scopeName(scope) {
+  if (scope === STATE.group.id) return STATE.group.name;
+  return STATE.households.find(h => h.id === scope)?.name || 'Unknown household';
+}
+
+function householdRecord(scope) {
+  return STATE.households.find(h => h.id === scope) || null;
+}
+
+function inWorkspace(scope) {
+  if (isGroupWorkspace()) return scope === STATE.group.id;
+  return scope === activeWorkspace();
+}
+
+function hh(id) {
+  return STATE.households.find(h => h.id === id) || null;
+}
+
+function person(id) {
+  return STATE.people.find(p => p.id === id) || null;
+}
+
+function workspacePeople() {
+  if (isGroupWorkspace()) {
+    return STATE.people.filter(p =>
+      STATE.group.households.includes(p.household)
+    );
+  }
+
+  return STATE.people.filter(p => p.household === activeWorkspace());
+}
+
+function eventById(id) {
+  return STATE.events.find(e => e.id === id) || null;
+}
+
+function todayISO() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0')
+  ].join('-');
+}
+
+function daysFromToday(value) {
+  if (!value) return NaN;
+
+  const datePart = String(value).slice(0, 10);
+  const [year, month, day] = datePart.split('-').map(Number);
+
+  if (!year || !month || !day) return NaN;
+
+  const target = Date.UTC(year, month - 1, day);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+  return Math.round((target - today) / 86400000);
+}
+
+function fmtDate(value) {
+  if (!value) return '';
+
+  const [year, month, day] = String(value).slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day) return '';
+
+  const d = new Date(year, month - 1, day);
+
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+}
+
+function fmtDateTime(value) {
+  if (!value) return '';
+
+  const raw = String(value);
+  const date = fmtDate(raw);
+  const time = raw.includes('T') ? raw.slice(11, 16) : '';
+
+  if (!time) return date;
+
+  const [hours, minutes] = time.split(':').map(Number);
+  const d = new Date();
+  d.setHours(hours, minutes, 0, 0);
+
+  return date + ' at ' + d.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+}
+
+function money(value) {
+  const symbol = STATE?.settings?.currency || '$';
+  const amount = Number(value) || 0;
+
+  return symbol + amount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+/* Toast messages and undo */
+function flashBanner(message, type = 'info') {
+  const toast = $('#toast');
+  const text = $('#toastMsg');
+
+  if (!toast || !text) {
+    console.log(message);
+    return;
+  }
+
+  text.textContent = message;
+  toast.hidden = false;
+  toast.dataset.type = type;
+
+  const undo = $('#toastUndo');
+  if (undo) undo.hidden = true;
+
+  clearTimeout(undoTimeout);
+  undoTimeout = setTimeout(() => {
+    toast.hidden = true;
+  }, 4000);
+}
+
+function showUndo(message, callback) {
+  const toast = $('#toast');
+  const text = $('#toastMsg');
+  const button = $('#toastUndo');
+
+  if (!toast || !text || !button) return;
+
+  undoCallback = callback;
+  text.textContent = message;
+  toast.hidden = false;
+  button.hidden = false;
+
+  button.onclick = () => {
+    if (typeof undoCallback === 'function') {
+      undoCallback();
+      save();
+      render();
+    }
+
+    undoCallback = null;
+    toast.hidden = true;
+  };
+
+  clearTimeout(undoTimeout);
+  undoTimeout = setTimeout(() => {
+    toast.hidden = true;
+    undoCallback = null;
+  }, 7000);
+}
+
+/* Generic form dialog */
+function formDialog(title, fields, submitLabel = 'Save') {
+  return new Promise(resolve => {
+    const dialog = $('#formDialog');
+    const form = $('#dialogForm');
+    const heading = $('#formDialogTitle');
+    const body = $('#formDialogBody');
+    const submit = $('#formSubmit');
+
+    if (!dialog || !form || !body) {
+      console.error('Form dialog elements are missing from index.html.');
+      resolve(null);
+      return;
+    }
+
+    heading.textContent = title;
+    submit.textContent = submitLabel;
+
+    body.innerHTML = fields.map(field => {
+      const name = esc(field.name);
+      const id = 'field-' + name;
+      const label = esc(field.label || field.name);
+      const type = field.type || 'text';
+      const required = field.required ? 'required' : '';
+      const hint = field.hint
+        ? `<small class="muted">${esc(field.hint)}</small>`
+        : '';
+
+      if (type === 'checkbox') {
+        return `
+          <div class="field checkbox-field">
+            <label for="${id}">
+              <input id="${id}" name="${name}" type="checkbox"
+                ${field.value ? 'checked' : ''}>
+              ${label}
+            </label>
+            ${hint}
+          </div>`;
+      }
+
+      if (type === 'textarea') {
+        return `
+          <div class="field">
+            <label for="${id}">${label}</label>
+            <textarea id="${id}" name="${name}" ${required}>${esc(field.value || '')}</textarea>
+            ${hint}
+          </div>`;
+      }
+
+      if (type === 'select') {
+        const options = (field.options || []).map(option => {
+          const selected = String(option.value) === String(field.value ?? '')
+            ? 'selected'
+            : '';
+
+          return `<option value="${esc(option.value)}" ${selected}>${esc(option.label)}</option>`;
+        }).join('');
+
+        return `
+          <div class="field">
+            <label for="${id}">${label}</label>
+            <select id="${id}" name="${name}" ${required}>${options}</select>
+            ${hint}
+          </div>`;
+      }
+
+      const allowedTypes = [
+        'text', 'date', 'datetime-local', 'number', 'email', 'tel'
+      ];
+      const inputType = allowedTypes.includes(type) ? type : 'text';
+
+      return `
+        <div class="field">
+          <label for="${id}">${label}</label>
+          <input id="${id}" name="${name}" type="${inputType}"
+            value="${esc(field.value ?? '')}"
+            ${field.min !== undefined ? `min="${esc(field.min)}"` : ''}
+            ${field.step !== undefined ? `step="${esc(field.step)}"` : ''}
+            ${required}>
+          ${hint}
+        </div>`;
+    }).join('');
+
+    let finished = false;
+
+    const finish = value => {
+      if (finished) return;
+      finished = true;
+      dialog.removeEventListener('close', onClose);
+      resolve(value);
+    };
+
+    const onClose = () => finish(null);
+
+    dialog.addEventListener('close', onClose);
+
+    form.onsubmit = event => {
+      event.preventDefault();
+
+      if (!form.reportValidity()) return;
+
+      const values = {};
+
+      fields.forEach(field => {
+        const input = form.elements.namedItem(field.name);
+        if (!input) return;
+
+        if (field.type === 'checkbox') {
+          values[field.name] = input.checked;
+        } else if (field.type === 'number') {
+          values[field.name] = input.value === '' ? 0 : Number(input.value);
+        } else {
+          values[field.name] = input.value.trim();
+        }
+      });
+
+      finish(values);
+      dialog.close();
+    };
+
+    if (dialog.open) dialog.close();
+    dialog.showModal();
+  });
+}
+
+/* Confirmation dialog */
+function confirmDialog(message, title = 'Please confirm') {
+  return new Promise(resolve => {
+    const dialog = $('#confirmDialog');
+    const heading = $('#confirmTitle');
+    const messageEl = $('#confirmMessage');
+    const ok = $('#confirmOk');
+
+    if (!dialog || !ok) {
+      resolve(window.confirm(message));
+      return;
+    }
+
+    heading.textContent = title;
+    messageEl.textContent = message;
+
+    let finished = false;
+
+    const finish = value => {
+      if (finished) return;
+      finished = true;
+      dialog.removeEventListener('close', onClose);
+      ok.removeEventListener('click', onOk);
+      resolve(value);
+    };
+
+    const onClose = () => finish(false);
+    const onOk = () => {
+      finish(true);
+      dialog.close();
+    };
+
+    dialog.addEventListener('close', onClose);
+    ok.addEventListener('click', onOk);
+
+    if (dialog.open) dialog.close();
+    dialog.showModal();
+  });
+}
+
+/* =========================================================================
  * 5. Domain helpers
  * ========================================================================= */
 function eventStart(e) { return e.date || ''; }
