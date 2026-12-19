@@ -1,78 +1,18 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Family Command Center (Prototype)</title>
-  <meta name="description" content="Celebration-first family coordination prototype. Fictional data only." />
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ec">
+  <meta name="description" content="A shared dashboard for family plans, dates, trips, childcare and gifts.">
+  <title>Family Command Center</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to main content</a>
-
-  <header class="app-header">
-    <div class="brand">
-      <h1>Family Command Center</h1>
-      <small>Prototype &middot; fictional data</small>
-    </div>
-    <div class="workspace-bar">
-      <label for="workspaceSelect">Workspace</label>
-      <select id="workspaceSelect" aria-describedby="workspaceScope"></select>
-      <span id="workspaceScope" class="scope-pill household">Household</span>
-      <span class="visually-hidden" id="demoRoleNote">
-        Workspace switching is a demonstration only and does not secure data.
-      </span>
-    </div>
-  </header>
-
-  <main id="main" tabindex="-1">
-    <!-- Views are rendered here by app.js -->
-    <div id="view" class="stack" aria-live="polite"></div>
-  </main>
-
-  <nav class="tabbar" aria-label="Primary">
-    <button type="button" data-view="today"  aria-current="page"><span class="ico" aria-hidden="true">📋</span>Today</button>
-    <button type="button" data-view="events"><span class="ico" aria-hidden="true">🎉</span>Events</button>
-    <button type="button" data-view="calendar"><span class="ico" aria-hidden="true">📅</span>Calendar</button>
-    <button type="button" data-view="tasks"><span class="ico" aria-hidden="true">✅</span>Tasks</button>
-    <button type="button" data-view="money"><span class="ico" aria-hidden="true">💷</span>Money</button>
-    <button type="button" data-view="people"><span class="ico" aria-hidden="true">👪</span>People</button>
-  </nav>
-
-  <!-- Generic form dialog -->
-  <dialog id="formDialog" aria-labelledby="formDialogTitle">
-    <form method="dialog" id="dialogForm" novalidate>
-      <div class="dialog-head">
-        <h2 id="formDialogTitle">Edit</h2>
-        <button type="button" class="icon-btn" data-close aria-label="Close dialog">✕</button>
-      </div>
-      <div class="dialog-body" id="formDialogBody"></div>
-      <div class="dialog-foot">
-        <button type="button" class="btn ghost" data-close>Cancel</button>
-        <button type="submit" class="btn" id="formSubmit">Save</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Confirm dialog -->
-  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
-    <div class="dialog-head">
-      <h2 id="confirmTitle">Please confirm</h2>
-      <button type="button" class="icon-btn" data-close aria-label="Close dialog">✕</button>
-    </div>
-    <div class="dialog-body"><p id="confirmMessage"></p></div>
-    <div class="dialog-foot">
-      <button type="button" class="btn ghost" data-close>Cancel</button>
-      <button type="button" class="btn danger" id="confirmOk">Delete</button>
-    </div>
-  </dialog>
-
-  <!-- Undo toast -->
-  <div class="toast" id="toast" role="status" hidden>
-    <span id="toastMsg"></span>
-    <button type="button" id="toastUndo">Undo</button>
-  </div>
-
-  <script src="app.js"></script>
+  <div id="app" aria-live="polite"><div class="loading"><div class="brand-mark">F</div><h1>Family Command Center</h1><p>Getting everyone together…</p></div></div>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
